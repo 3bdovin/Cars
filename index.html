@@ -1,0 +1,71 @@
+<!DOCTYPE wbackground:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+button{background:#1a56db;color:#fff;border:0;border-radius:8px;padding:10px 14px;margin:4px 0;font-size:15px}
+button.g{background:#6b7280}button.r{background:#dc2626}
+input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
+.item{border-top:1px solid #e5e7eb;padding:6px 0}
+.small{color:#6b7280;font-size:13px}
+.row{display:flex;gap:6px;align-items:center}
+.row input[type=checkbox]{width:auto}
+</style>
+</head>
+<body>
+<header id="h">العربيات</header>
+<main id="app"></main>
+<script>
+const BASE=['زيت موتور','فلتر زيت','فلتر هواء','فلتر مكيف','فلتر بنزين','بوجيهات','كتينة / سير تايمنج','تيل فرامل','زيت فرامل','مياه رديتر','زيت فتيس','بطارية'];
+let db=JSON.parse(localStorage.getItem('cars')||'[]');
+const save=()=>localStorage.setItem('cars',JSON.stringify(db));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function home(){
+ $('#h').textContent='العربيات';
+ let h=db.map((c,i)=>`<div class="card" onclick="car(${i})"><b>${esc(c.name)}</b><div class="small">${esc(c.plate)} - ${c.visits.length} صيانة</div></div>`).join('');
+ h+=`<div class="card"><b>إضافة عربية</b><input id="n" placeholder="النوع والموديل"><input id="p" placeholder="رقم اللوحة"><button onclick="addCar()">إضافة</button></div>`;
+ h+=`<div class="card"><b>نسخة احتياطية</b><br><button onclick="backup()">حفظ ملف النسخة</button><br><input type="file" id="f" accept=".json" onchange="restore(this)"><div class="small">اختار ملف نسخة قديمة عشان ترجّعها</div></div>`;
+ $('#app').innerHTML=h;
+}
+function addCar(){
+ const n=$('#n').value.trim();if(!n)return;
+ db.push({name:n,plate:$('#p').value.trim(),visits:[]});save();home();
+}
+function car(i){
+ const c=db[i];$('#h').textContent=c.name;
+ let h=`<button class="g" onclick="home()">رجوع</button><button onclick="newVisit(${i})">صيانة جديدة</button><button class="r" onclick="delCar(${i})">مسح العربية</button>`;
+ h+=c.visits.slice().reverse().map(v=>`<div class="card"><b>${esc(v.date)}</b> - ${esc(v.km)} كم`+v.items.map(t=>`<div class="item">${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class="small">يتغير بعد ${esc(t.every)} كم، الميعاد الجاي عند ${Number(v.km)+Number(t.every||0)} كم</div></div>`).join('')+`</div>`).join('');
+ $('#app').innerHTML=h;
+}
+function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){db.splice(i,1);save();home();}}
+function newVisit(i){
+ $('#h').textContent='صيانة جديدة';
+ let h=`<div class="card"><input type="date" id="d" value="${new Date().toISOString().slice(0,10)}"><input type="number" id="k" placeholder="قراية العداد (كم)"></div><div id="items">`;
+ h+=BASE.map((b,j)=>row(b,j)).join('')+`</div><div class="card"><input id="cn" placeholder="بند إضافي من عندك"><button class="g" onclick="addExtra()">إضافة البند</button></div><button onclick="saveVisit(${i})">حفظ الصيانة</button><button class="g" onclick="car(${i})">إلغاء</button>`;
+ $('#app').innerHTML=h;
+}
+let extra=0;
+function row(name,j){return `<div class="card it"><label class="row"><input type="checkbox" class="on"><b class="nm">${esc(name)}</b></label><input class="br" placeholder="الماركة والتفاصيل مثلا موتول 5W-40"><input class="ev" type="number" placeholder="يتغير بعد كم كيلو"></div>`}
+function addExtra(){
+ const v=$('#cn').value.trim();if(!v)return;
+ $('#items').insertAdjacentHTML('beforeend',row(v,'x'+(extra++)));$('#cn').value='';
+}
+function saveVisit(i){
+ const items=[...document.querySelectorAll('.it')].filter(e=>e.querySelector('.on').checked).map(e=>({name:e.querySelector('.nm').textContent,brand:e.querySelector('.br').value.trim(),every:e.querySelector('.ev').value}));
+ if(!items.length||!$('#k').value){alert('اكتب الكيلومترات واختار بند على الأقل');return;}
+ db[i].visits.push({date:$('#d').value,km:$('#k').value,items});save();car(i);
+}
+function backup(){
+ const b=new Blob([JSON.stringify(db)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);
+ a.download='car-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+}
+function restore(inp){
+ const f=inp.files[0];if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d))throw 0;if(confirm('ده هيستبدل البيانات الحالية. تكمل؟')){db=d;save();home();}}catch(e){alert('الملف مش صالح');}};
+ r.readAsText(f);
+}
+home();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
