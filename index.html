@@ -79,7 +79,7 @@ function home(){
   return `<div class='card${a.length?' red':''}' onclick='car(${i})'><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span><div class='small'>${esc(c.owner)} ${esc(c.phone)}</div><div class='small'>العداد: ${curKm(c)} كم - ${c.visits.length} صيانة</div>${a.length?`<div class='warn'>قربت: ${a.map(x=>esc(x.n)).join('، ')}</div>`:''}</div>`;
  }).join('');
  h+=`<div class='card'><b>إضافة عربية</b><input id='n' placeholder='النوع والموديل'><input id='p' placeholder='رقم اللوحة'><input id='o' placeholder='اسم صاحب العربية'><input id='t' type='tel' placeholder='رقم تليفون صاحب العربية'><button onclick='addCar()'>إضافة</button></div>`;
- h+=`<div class='card'><b>نسخة احتياطية</b><div class='small'>بتتحفظ لوحدها بعد كل صيانة جديدة</div><button onclick='backup()'>حفظ نسخة دلوقتي</button><br><input type='file' id='f' accept='.json' onchange='restore(this)'><div class='small'>اختار ملف نسخة قديمة عشان ترجّعها</div></div>`;
+ h+=`<div class='card'><b>نسخة احتياطية</b><div class='small'>بتفتح لك قايمة المشاركة بعد كل صيانة، اختار جوجل درايف</div><button onclick='backup()'>حفظ على جوجل درايف</button><br><input type='file' id='f' accept='.json' onchange='restore(this)'><div class='small'>اختار ملف نسخة قديمة عشان ترجّعها</div></div>`;
  $('#app').innerHTML=h;
 }
 
@@ -138,7 +138,7 @@ function saveVisit(i){
  car(i);
 }
 
-function backup(){
+async function backup(){ const nm='car-backup-'+new Date().toISOString().slice(0,10)+'.json'; try{const f=new File([JSON.stringify(db)],nm,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});localStorage.setItem('lastBackup',String(Date.now()));return;}}catch(e){if(e.name==='AbortError')return;}
  const b=new Blob([JSON.stringify(db)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(b);
  a.download='car-backup-'+new Date().toISOString().slice(0,10)+'.json';
