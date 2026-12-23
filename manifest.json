@@ -1,0 +1,11 @@
+{
+ "name": "صيانة العربيات",
+ "short_name": "صيانة",
+ "start_url": "./index.html",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#1a56db",
+ "lang": "ar",
+ "dir": "rtl",
+ "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
