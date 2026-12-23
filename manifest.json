@@ -1,6 +1,6 @@
 {
- "name": "صيانة العربيات",
- "short_name": "صيانة",
+ "name": "Stock Car Service Center",
+ "short_name": "Stock",
  "start_url": "./index.html",
  "display": "standalone",
  "background_color": "#ffffff",
