@@ -16,6 +16,8 @@ main{padding:12px;max-width:600px;margin:auto}
 .warn{color:#b91c1c;font-weight:bold;font-size:14px}
 button{background:#1a56db;color:#fff;border:0;border-radius:8px;padding:10px 14px;margin:4px 0;font-size:15px}
 button.g{background:#6b7280}button.r{background:#dc2626}
+textarea{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px;font-family:inherit}
+.note{white-space:pre-wrap;background:#f3f4f6;border-radius:8px;padding:8px;margin:6px 0;font-size:14px}
 input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
 .item{border-top:1px solid #e5e7eb;padding:6px 0}
 .small{color:#6b7280;font-size:13px}
@@ -38,6 +40,19 @@ let fs=null,auth=null,sent={},view={name:'',id:null},pending=null,unsub=null;
 const keep=()=>localStorage.setItem('cars',JSON.stringify(db));
 const newId=()=>fs.collection('cars').doc().id;
 const clean=c=>JSON.parse(JSON.stringify(c));
+let priv={},unpriv=null;
+const getPriv=(c,v)=>(v.vid&&priv[c.id]&&priv[c.id][v.vid])||'';
+function setPriv(carId,vid,text){
+ (priv[carId]=priv[carId]||{})[vid]=text;
+ fs.collection('private').doc(carId).set({[vid]:text},{merge:true}).catch(fail);
+}
+const exportData=()=>db.map(c=>({...c,visits:c.visits.map(v=>getPriv(c,v)?{...v,pn:getPriv(c,v)}:v)}));
+function editPriv(i,j){
+ const c=db[i],v=c.visits[j],n=prompt('ملاحظة خاصة ليك إنت بس (سيبها فاضية عشان تمسحها)',getPriv(c,v));
+ if(n===null)return;
+ if(!v.vid){if(!n.trim())return;v.vid=newId();save();}
+ setPriv(c.id,v.vid,n.trim());car(i);
+}
 const fail=e=>alert('التعديل ما اترفعش أونلاين: '+(e.code||e.message));
 function save(){
  db.forEach(c=>{
@@ -130,6 +145,12 @@ function editKm(i,j){
  v.km=k.trim();save();car(i);
 }
 
+function editNote(i,j){
+ const v=db[i].visits[j],n=prompt('ملاحظة يشوفها العميل (سيبها فاضية عشان تمسحها)',v.note||'');
+ if(n===null)return;
+ v.note=n.trim();save();car(i);
+}
+
 function car(i){
  const id=db[i]&&db[i].id;
  apply();
@@ -147,11 +168,11 @@ function show(c,i,ro){
  if(a.length){
   h+=`<div class='card red'><div class='warn'>بنود قربت ميعادها</div>`+a.map(x=>`<div class='item'>${esc(x.n)} ${x.t.brand?'('+esc(x.t.brand)+')':''}<div class='warn'>${x.why}</div></div>`).join('')+`</div>`;
  }
- h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(ro?'':`<button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
+ h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(v.note?`<div class='note'><b>ملاحظات:</b> ${esc(v.note)}</div>`:'')+(!ro&&getPriv(c,v)?`<div class='note'><b>ملاحظة خاصة (العميل مش بيشوفها):</b> ${esc(getPriv(c,v))}</div>`:'')+(ro?'':`<button class='g' onclick='editNote(${i},${j})'>ملاحظة للعميل</button> <button class='g' onclick='editPriv(${i},${j})'>ملاحظة خاصة</button> <button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
  $('#app').innerHTML=h;
 }
 
-function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){const [c]=db.splice(i,1);delete sent[c.id];pending=null;fs.collection('cars').doc(c.id).delete().catch(fail);keep();home();}}
+function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){const [c]=db.splice(i,1);delete sent[c.id];pending=null;fs.collection('cars').doc(c.id).delete().catch(fail);fs.collection('private').doc(c.id).delete().catch(fail);delete priv[c.id];keep();home();}}
 function delVisit(i,j){if(confirm('تمسح الصيانة دي؟')){db[i].visits.splice(j,1);save();car(i);}}
 
 function row(name){
@@ -163,7 +184,7 @@ function newVisit(i){
  view={name:'visit',id:c.id};
  $('#h').textContent='صيانة جديدة';
  let h=`<div class='card'><input type='date' id='d' value='${today()}'><input type='number' id='k' placeholder='قراية العداد (كم)' value='${curKm(c)||''}'><input id='m' placeholder='اسم القائم بالصيانة' value='${esc(lm)}'></div><div id='items'>`;
- h+=BASE.map(b=>row(b)).join('')+`</div><div class='card'><input id='cn' placeholder='بند إضافي من عندك'><button class='g' onclick='addExtra()'>إضافة البند</button></div><button onclick='saveVisit(${i})'>حفظ الصيانة</button> <button class='g' onclick='car(${i})'>إلغاء</button>`;
+ h+=BASE.map(b=>row(b)).join('')+`</div><div class='card'><input id='cn' placeholder='بند إضافي من عندك'><button class='g' onclick='addExtra()'>إضافة البند</button></div><div class='card'><textarea id='nt' rows='3' placeholder='ملاحظات يشوفها العميل (اختياري)'></textarea><textarea id='pn' rows='3' placeholder='ملاحظات خاصة ليك إنت بس (اختياري)'></textarea></div><button onclick='saveVisit(${i})'>حفظ الصيانة</button> <button class='g' onclick='car(${i})'>إلغاء</button>`;
  $('#app').innerHTML=h;
 }
 
@@ -181,14 +202,16 @@ function saveVisit(i){
   const o=prev.find(p=>p.name===t.name&&(Number(p.everyKm)>0||Number(p.everyYears)>0));
   if(o){t.everyKm=o.everyKm;t.everyYears=o.everyYears;}
  });
- db[i].visits.push({date:$('#d').value,km:$('#k').value,mechanic:$('#m').value.trim(),items:items});
+ const vid=newId(),pn=$('#pn').value.trim();
+ db[i].visits.push({vid:vid,date:$('#d').value,km:$('#k').value,mechanic:$('#m').value.trim(),note:$('#nt').value.trim(),items:items});
  save();
+ if(pn)setPriv(db[i].id,vid,pn);
  backup();
  car(i);
 }
 
-async function backup(){ const nm='car-backup-'+today()+'.txt'; try{const f=new File([JSON.stringify(db)],nm,{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});localStorage.setItem('lastBackup',String(Date.now()));return;}}catch(e){if(e.name==='AbortError')return;}
- const b=new Blob([JSON.stringify(db)],{type:'application/json'});
+async function backup(){ const nm='car-backup-'+today()+'.txt'; try{const f=new File([JSON.stringify(exportData())],nm,{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});localStorage.setItem('lastBackup',String(Date.now()));return;}}catch(e){if(e.name==='AbortError')return;}
+ const b=new Blob([JSON.stringify(exportData())],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(b);
  a.download='car-backup-'+today()+'.json';
  document.body.appendChild(a);a.click();a.remove();
@@ -204,12 +227,15 @@ function restore(inp){
   try{
    const d=JSON.parse(r.result);if(!validData(d))throw 0;
    if(confirm('العربيات اللي في الملف هتتضاف أو تحل محل اللي بنفس الاسم واللوحة. تكمل؟')){
+    const notes=[];
     d.forEach(c=>{
      c.visits.forEach(v=>v.items.forEach(t=>{if(t.every&&!t.everyKm)t.everyKm=t.every;}));
      const k=db.findIndex(x=>(c.id&&x.id===c.id)||(x.name===c.name&&x.plate===c.plate));
-     if(k<0){delete c.id;db.push(c);}else db[k]={...c,id:db[k].id,created:db[k].created};
+     let t=c;
+     if(k<0){delete c.id;db.push(c);}else t=db[k]={...c,id:db[k].id,created:db[k].created};
+     t.visits.forEach(v=>{if(v.pn){v.vid=v.vid||newId();notes.push([t,v.vid,String(v.pn)]);}delete v.pn;});
     });
-    save();home();
+    save();notes.forEach(([t,vid,x])=>setPriv(t.id,vid,x));home();
    }
   }catch(e){alert('الملف مش صالح');}
  };
@@ -255,6 +281,10 @@ async function ownerView(){
    db=db.filter(c=>c.id).concat(up);keep();
   }
  }catch(e){denied(e);return;}
+ unpriv=fs.collection('private').onSnapshot(q=>{
+  priv={};q.docs.forEach(x=>priv[x.id]=x.data());
+  if(view.name==='car'){apply();const k=db.findIndex(c=>c.id===view.id);if(k>=0)show(db[k],k,false);}
+ },()=>{});
  let first=true;
  unsub=fs.collection('cars').onSnapshot(q=>{
   const d=q.docs.map(x=>x.data()).sort((a,b)=>(a.created||0)-(b.created||0));
@@ -279,7 +309,8 @@ function start(){
  if(link){localStorage.setItem('myCar',link);clientView(link);return;}
  auth.onAuthStateChanged(u=>{
   if(unsub){unsub();unsub=null;}
-  pending=null;
+  if(unpriv){unpriv();unpriv=null;}
+  pending=null;priv={};
   if(u){ownerView();return;}
   const mine=localStorage.getItem('myCar');
   if(mine&&!db.length)clientView(mine);else loginScreen();
