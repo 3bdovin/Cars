@@ -26,11 +26,27 @@ input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
 <body>
 <header id='h'>العربيات</header>
 <main id='app'></main>
+<script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js' crossorigin='anonymous'></script>
+<script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js' crossorigin='anonymous'></script>
+<script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js' crossorigin='anonymous'></script>
 <script>
 const BASE=['زيت موتور','فلتر زيت','فلتر هواء','فلتر مكيف','فلتر بنزين','بوجيهات','كتينة / سير تايمنج','تيل فرامل','زيت فرامل','مياه رديتر','زيت فتيس','بطارية'];
 let db=JSON.parse(localStorage.getItem('cars')||'[]');
 db.forEach(c=>c.visits.forEach(v=>v.items.forEach(t=>{if(t.every&&!t.everyKm)t.everyKm=t.every;})));
-const save=()=>localStorage.setItem('cars',JSON.stringify(db));
+const CFG={apiKey:'AIzaSyDbbZgaMt79mIwikeOwFK1Zdey5JdC6EdU',authDomain:'stock-car-service-center.firebaseapp.com',projectId:'stock-car-service-center',storageBucket:'stock-car-service-center.firebasestorage.app',messagingSenderId:'1019149663659',appId:'1:1019149663659:web:b3822259afeadc3044e6ee'};
+let fs=null,auth=null,sent={},view={name:'',id:null},pending=null,unsub=null;
+const keep=()=>localStorage.setItem('cars',JSON.stringify(db));
+const newId=()=>fs.collection('cars').doc().id;
+const clean=c=>JSON.parse(JSON.stringify(c));
+const fail=e=>alert('التعديل ما اترفعش أونلاين: '+(e.code||e.message));
+function save(){
+ db.forEach(c=>{
+  if(!c.id){c.id=newId();c.created=Date.now();}
+  const j=JSON.stringify(c);
+  if(sent[c.id]!==j){sent[c.id]=j;pending=null;fs.collection('cars').doc(c.id).set(clean(c)).catch(fail);}
+ });
+ keep();
+}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;');
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
@@ -80,6 +96,7 @@ function bkBanner(){
 }
 
 function home(){
+ apply();view={name:'home',id:null};
  $('#h').textContent='العربيات';
  let h=bkBanner()+db.map((c,i)=>{
   const a=alerts(c);
@@ -87,6 +104,7 @@ function home(){
  }).join('');
  h+=`<div class='card'><b>إضافة عربية</b><input id='n' placeholder='النوع والموديل'><input id='p' placeholder='رقم اللوحة'><input id='o' placeholder='اسم صاحب العربية'><input id='t' type='tel' placeholder='رقم تليفون صاحب العربية'><button onclick='addCar()'>إضافة</button></div>`;
   h+=`<div class='card'><b>نسخة احتياطية</b><div class='small'>بتفتح لك قايمة المشاركة بعد كل صيانة، اختار جوجل درايف</div><button onclick='backup()'>حفظ على جوجل درايف</button><br><input type='file' id='f' onchange='restore(this)'><div class='small'>اختار ملف نسخة قديمة عشان ترجّعها</div></div>`;
+ h+=`<button class='g' onclick='auth.signOut()'>تسجيل خروج</button>`;
  $('#app').innerHTML=h;
 }
 
@@ -113,18 +131,27 @@ function editKm(i,j){
 }
 
 function car(i){
- const c=db[i],a=alerts(c);
+ const id=db[i]&&db[i].id;
+ apply();
+ if(id)i=db.findIndex(c=>c.id===id);
+ if(i<0||!db[i]){home();return;}
+ view={name:'car',id:db[i].id};
+ show(db[i],i,false);
+}
+
+function show(c,i,ro){
+ const a=alerts(c);
  $('#h').textContent=c.name;
- let h=`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button>`;
+ let h=ro?'':`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button> <button onclick='shareCar(${i})'>ابعت اللينك للعميل</button>`;
  h+=`<div class='card'><div>صاحب العربية: ${esc(c.owner)}</div><div>التليفون: <a href='tel:${esc(c.phone)}'>${esc(c.phone)}</a></div><div>العداد الحالي: <b>${curKm(c)}</b> كم</div></div>`;
  if(a.length){
   h+=`<div class='card red'><div class='warn'>بنود قربت ميعادها</div>`+a.map(x=>`<div class='item'>${esc(x.n)} ${x.t.brand?'('+esc(x.t.brand)+')':''}<div class='warn'>${x.why}</div></div>`).join('')+`</div>`;
  }
- h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+`<button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button></div>`).join('');
+ h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(ro?'':`<button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
  $('#app').innerHTML=h;
 }
 
-function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){db.splice(i,1);save();home();}}
+function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){const [c]=db.splice(i,1);delete sent[c.id];pending=null;fs.collection('cars').doc(c.id).delete().catch(fail);keep();home();}}
 function delVisit(i,j){if(confirm('تمسح الصيانة دي؟')){db[i].visits.splice(j,1);save();car(i);}}
 
 function row(name){
@@ -133,6 +160,7 @@ function row(name){
 
 function newVisit(i){
  const c=db[i],lm=c.visits.length?c.visits[c.visits.length-1].mechanic:'';
+ view={name:'visit',id:c.id};
  $('#h').textContent='صيانة جديدة';
  let h=`<div class='card'><input type='date' id='d' value='${today()}'><input type='number' id='k' placeholder='قراية العداد (كم)' value='${curKm(c)||''}'><input id='m' placeholder='اسم القائم بالصيانة' value='${esc(lm)}'></div><div id='items'>`;
  h+=BASE.map(b=>row(b)).join('')+`</div><div class='card'><input id='cn' placeholder='بند إضافي من عندك'><button class='g' onclick='addExtra()'>إضافة البند</button></div><button onclick='saveVisit(${i})'>حفظ الصيانة</button> <button class='g' onclick='car(${i})'>إلغاء</button>`;
@@ -146,7 +174,13 @@ function addExtra(){
 
 function saveVisit(i){
  const items=[...document.querySelectorAll('.it')].filter(e=>e.querySelector('.on').checked).map(e=>({name:e.querySelector('.nm').textContent,brand:e.querySelector('.br').value.trim(),everyKm:e.querySelector('.ek').value,everyYears:e.querySelector('.ey').value}));
- if(!items.length||!$('#k').value){alert('اكتب الكيلومترات واختار بند على الأقل');return;}
+ if(!items.length||!$('#k').value||!$('#d').value){alert('اكتب التاريخ والكيلومترات واختار بند على الأقل');return;}
+ const prev=[...db[i].visits].sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.km)-Number(a.km)).flatMap(v=>v.items);
+ items.forEach(t=>{
+  if(Number(t.everyKm)>0||Number(t.everyYears)>0)return;
+  const o=prev.find(p=>p.name===t.name&&(Number(p.everyKm)>0||Number(p.everyYears)>0));
+  if(o){t.everyKm=o.everyKm;t.everyYears=o.everyYears;}
+ });
  db[i].visits.push({date:$('#d').value,km:$('#k').value,mechanic:$('#m').value.trim(),items:items});
  save();
  backup();
@@ -169,13 +203,90 @@ function restore(inp){
  r.onload=()=>{
   try{
    const d=JSON.parse(r.result);if(!validData(d))throw 0;
-   if(confirm('ده هيستبدل البيانات الحالية. تكمل؟')){localStorage.setItem('cars',JSON.stringify(d));location.reload();}
+   if(confirm('العربيات اللي في الملف هتتضاف أو تحل محل اللي بنفس الاسم واللوحة. تكمل؟')){
+    d.forEach(c=>{
+     c.visits.forEach(v=>v.items.forEach(t=>{if(t.every&&!t.everyKm)t.everyKm=t.every;}));
+     const k=db.findIndex(x=>(c.id&&x.id===c.id)||(x.name===c.name&&x.plate===c.plate));
+     if(k<0){delete c.id;db.push(c);}else db[k]={...c,id:db[k].id,created:db[k].created};
+    });
+    save();home();
+   }
   }catch(e){alert('الملف مش صالح');}
  };
  r.readAsText(f);
 }
 
-home();
+function apply(){if(pending){db=pending;pending=null;sent={};db.forEach(c=>sent[c.id]=JSON.stringify(c));keep();}}
+
+function shareCar(i){
+ const c=db[i],url=location.origin+location.pathname+'?car='+c.id;
+ if(navigator.share)navigator.share({title:c.name,url:url}).catch(()=>{});
+ else prompt('انسخ اللينك وابعته للعميل',url);
+}
+
+const msg=(t,extra)=>{$('#app').innerHTML=`<div class='card'>${t}</div>`+(extra||'');};
+
+function clientView(id){
+ view={name:'client',id:id};
+ msg('بيحمّل...');
+ unsub=fs.collection('cars').doc(id).onSnapshot(d=>{
+  if(!d.exists){if(!d.metadata.fromCache)msg('العربية دي مش موجودة');return;}
+  show(d.data(),0,true);
+ },()=>msg('مقدرتش أفتح العربية، اتأكد من النت وجرب تاني'));
+}
+
+function loginScreen(){
+ view={name:'login',id:null};
+ $('#h').textContent='العربيات';
+ msg(`<button onclick='login()'>دخول بحساب جوجل</button><div class='small'>الدخول ده لصاحب البرنامج بس. لو إنت عميل افتح اللينك اللي وصلك.</div>`,db.length?`<div class='card'><button class='g' onclick='backup()'>حفظ نسخة من البيانات اللي على الجهاز</button></div>`:'');
+}
+
+function login(){auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert('الدخول فشل: '+e.code));}
+
+async function ownerView(){
+ $('#h').textContent='العربيات';
+ msg('بيحمّل...');
+ try{
+  const old=db.filter(c=>!c.id);
+  if(old.length){
+   const up=old.map((c,n)=>({...c,id:newId(),created:Date.now()+n}));
+   const b=fs.batch();up.forEach(c=>b.set(fs.collection('cars').doc(c.id),clean(c)));
+   await b.commit();
+   db=db.filter(c=>c.id).concat(up);keep();
+  }
+ }catch(e){denied(e);return;}
+ let first=true;
+ unsub=fs.collection('cars').onSnapshot(q=>{
+  const d=q.docs.map(x=>x.data()).sort((a,b)=>(a.created||0)-(b.created||0));
+  pending=d;
+  if(first){first=false;home();}
+  else if(view.name==='home'){if(!$('#n').value)home();}
+  else if(view.name==='car'){apply();const k=db.findIndex(c=>c.id===view.id);if(k<0)home();else show(db[k],k,false);}
+ },denied);
+}
+
+function denied(e){
+ view={name:'denied',id:null};
+ msg(e.code==='permission-denied'?'الحساب ده ملوش صلاحية':'حصلت مشكلة: '+esc(e.code||e.message),`<button class='g' onclick='auth.signOut()'>تسجيل خروج</button> <button onclick='location.reload()'>جرب تاني</button>`);
+}
+
+function start(){
+ if(typeof firebase==='undefined'){msg('محتاج نت أول مرة، افتح البرنامج تاني والنت شغال');return;}
+ firebase.initializeApp(CFG);
+ fs=firebase.firestore();auth=firebase.auth();
+ fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+ const link=new URLSearchParams(location.search).get('car');
+ if(link){localStorage.setItem('myCar',link);clientView(link);return;}
+ auth.onAuthStateChanged(u=>{
+  if(unsub){unsub();unsub=null;}
+  pending=null;
+  if(u){ownerView();return;}
+  const mine=localStorage.getItem('myCar');
+  if(mine&&!db.length)clientView(mine);else loginScreen();
+ });
+}
+
+start();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
