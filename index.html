@@ -138,7 +138,7 @@ function saveVisit(i){
  car(i);
 }
 
-async function backup(){ const nm='car-backup-'+new Date().toISOString().slice(0,10)+'.json'; try{const f=new File([JSON.stringify(db)],nm,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});localStorage.setItem('lastBackup',String(Date.now()));return;}}catch(e){if(e.name==='AbortError')return;}
+async function backup(){ const nm='car-backup-'+new Date().toISOString().slice(0,10)+'.txt'; try{const f=new File([JSON.stringify(db)],nm,{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});localStorage.setItem('lastBackup',String(Date.now()));return;}}catch(e){if(e.name==='AbortError')return;}
  const b=new Blob([JSON.stringify(db)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(b);
  a.download='car-backup-'+new Date().toISOString().slice(0,10)+'.json';
