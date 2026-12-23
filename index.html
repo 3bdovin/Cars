@@ -6,7 +6,7 @@
 <meta name='theme-color' content='#1a56db'>
 <link rel='manifest' href='manifest.json'>
 <link rel='icon' href='icon.svg'>
-<title>صيانة العربيات</title>
+<title>Stock Car Service Center</title>
 <style>
 body{font-family:sans-serif;margin:0;background:#f3f4f6}
 header{background:#1a56db;color:#fff;padding:14px;font-size:18px}
@@ -24,7 +24,7 @@ input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
 </style>
 </head>
 <body>
-<header id='h'>العربيات</header>
+<header id='h'>Stock Car Service Center</header>
 <main id='app'></main>
 <script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js' crossorigin='anonymous'></script>
 <script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js' crossorigin='anonymous'></script>
@@ -97,7 +97,7 @@ function bkBanner(){
 
 function home(){
  apply();view={name:'home',id:null};
- $('#h').textContent='العربيات';
+ $('#h').textContent='Stock Car Service Center';
  let h=bkBanner()+db.map((c,i)=>{
   const a=alerts(c);
   return `<div class='card${a.length?' red':''}' onclick='car(${i})'><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span><div class='small'>${esc(c.owner)} ${esc(c.phone)}</div><div>العداد: <b>${lastKm(c)}</b> كم</div><div class='small'>${c.visits.length} صيانة</div>${a.length?`<div class='warn'>قربت: ${a.map(x=>esc(x.n)).join('، ')}</div>`:''}</div>`;
@@ -141,9 +141,9 @@ function car(i){
 
 function show(c,i,ro){
  const a=alerts(c);
- $('#h').textContent=c.name;
+ $('#h').textContent=ro?'تاريخ صيانتك مع Stock':c.name;
  let h=ro?'':`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button> <button onclick='shareCar(${i})'>ابعت اللينك للعميل</button>`;
- h+=`<div class='card'><div>صاحب العربية: ${esc(c.owner)}</div><div>التليفون: <a href='tel:${esc(c.phone)}'>${esc(c.phone)}</a></div><div>العداد الحالي: <b>${curKm(c)}</b> كم</div></div>`;
+ h+=`<div class='card'>${ro?`<div><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span></div>`:''}<div>صاحب العربية: ${esc(c.owner)}</div><div>التليفون: <a href='tel:${esc(c.phone)}'>${esc(c.phone)}</a></div><div>العداد الحالي: <b>${curKm(c)}</b> كم</div></div>`;
  if(a.length){
   h+=`<div class='card red'><div class='warn'>بنود قربت ميعادها</div>`+a.map(x=>`<div class='item'>${esc(x.n)} ${x.t.brand?'('+esc(x.t.brand)+')':''}<div class='warn'>${x.why}</div></div>`).join('')+`</div>`;
  }
@@ -237,14 +237,14 @@ function clientView(id){
 
 function loginScreen(){
  view={name:'login',id:null};
- $('#h').textContent='العربيات';
+ $('#h').textContent='Stock Car Service Center';
  msg(`<button onclick='login()'>دخول بحساب جوجل</button><div class='small'>الدخول ده لصاحب البرنامج بس. لو إنت عميل افتح اللينك اللي وصلك.</div>`,db.length?`<div class='card'><button class='g' onclick='backup()'>حفظ نسخة من البيانات اللي على الجهاز</button></div>`:'');
 }
 
 function login(){auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert('الدخول فشل: '+e.code));}
 
 async function ownerView(){
- $('#h').textContent='العربيات';
+ $('#h').textContent='Stock Car Service Center';
  msg('بيحمّل...');
  try{
   const old=db.filter(c=>!c.id);
