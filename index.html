@@ -23,6 +23,8 @@ input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
 .small{color:#6b7280;font-size:13px}
 .row{display:flex;gap:6px;align-items:center}
 .row input[type=checkbox]{width:auto}
+.vh{background:#1a56db;color:#fff;border-radius:8px;padding:8px 10px;margin-bottom:6px}
+.sep{border:0;border-top:4px solid #f59e0b;border-radius:4px;margin:18px 0}
 </style>
 </head>
 <body>
@@ -185,7 +187,7 @@ function show(c,i,ro){
  if(a.length){
   h+=`<div class='card red'><div class='warn'>بنود قربت ميعادها</div>`+a.map(x=>`<div class='item'>${esc(x.n)} ${x.t.brand?'('+esc(x.t.brand)+')':''}<div class='warn'>${x.why}</div></div>`).join('')+`</div>`;
  }
- h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(v.note?`<div class='note'><b>ملاحظات:</b> ${esc(v.note)}</div>`:'')+(!ro&&getPriv(c,v)?`<div class='note'><b>ملاحظة خاصة (العميل مش بيشوفها):</b> ${esc(getPriv(c,v))}</div>`:'')+(ro?'':`<button onclick='newVisit(${i},${j})'>تعديل الصيانة</button> <button class='g' onclick='editNote(${i},${j})'>ملاحظة للعميل</button> <button class='g' onclick='editPriv(${i},${j})'>ملاحظة خاصة</button> <button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
+ h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><div class='vh'><b>${esc(v.date)}</b> - ${esc(v.km)} كم</div><div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(v.note?`<div class='note'><b>ملاحظات:</b> ${esc(v.note)}</div>`:'')+(!ro&&getPriv(c,v)?`<div class='note'><b>ملاحظة خاصة (العميل مش بيشوفها):</b> ${esc(getPriv(c,v))}</div>`:'')+(ro?'':`<button onclick='newVisit(${i},${j})'>تعديل الصيانة</button> <button class='g' onclick='editNote(${i},${j})'>ملاحظة للعميل</button> <button class='g' onclick='editPriv(${i},${j})'>ملاحظة خاصة</button> <button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join(`<hr class='sep'>`);
  $('#app').innerHTML=h;
 }
 
