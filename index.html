@@ -57,6 +57,8 @@ const fail=e=>alert('التعديل ما اترفعش أونلاين: '+(e.code|
 function save(){
  db.forEach(c=>{
   if(!c.id){c.id=newId();c.created=Date.now();}
+  const p=pending&&pending.find(x=>x.id===c.id);
+  if(p&&(p.odoAt||0)>(c.odoAt||0)){c.odo=p.odo;c.odoAt=p.odoAt;}
   const j=JSON.stringify(c);
   if(sent[c.id]!==j){sent[c.id]=j;pending=null;fs.collection('cars').doc(c.id).set(clean(c)).catch(fail);}
  });
@@ -117,7 +119,7 @@ function cards(){
  const h=db.map((c,i)=>{
   if(!match(c))return '';
   const a=alerts(c);
-  return `<div class='card${a.length?' red':''}' onclick='car(${i})'><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span><div class='small'>${esc(c.owner)} ${esc(c.phone)}</div><div>العداد: <b>${lastKm(c)}</b> كم</div><div class='small'>${c.visits.length} صيانة</div>${a.length?`<div class='warn'>قربت: ${a.map(x=>esc(x.n)).join('، ')}</div>`:''}</div>`;
+  return `<div class='card${a.length?' red':''}' onclick='car(${i})'><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span><div class='small'>${esc(c.owner)} ${esc(c.phone)}</div><div>العداد: <b>${lastKm(c)}</b> كم</div>${Number(c.odo)>lastKm(c)?`<div class='small'>العداد الحالي: ${esc(c.odo)} كم</div>`:''}<div class='small'>${c.visits.length} صيانة</div>${a.length?`<div class='warn'>قربت: ${a.map(x=>esc(x.n)).join('، ')}</div>`:''}</div>`;
  }).join('');
  return h||(query?`<div class='card'>مفيش عربية بالبيانات دي</div>`:'');
 }
@@ -144,6 +146,7 @@ function editCar(i){
  const o=prompt('اسم صاحب العربية',c.owner||'');if(o===null)return;
  const t=prompt('رقم التليفون',c.phone||'');if(t===null)return;
  const k=prompt('العداد الحالي بالكيلو (سيبه زي ما هو لو مش عايز تغيره)',curKm(c));if(k===null)return;
+ if((Number(k)||0)!==curKm(c))c.odoAt=Date.now();
  c.owner=o;c.phone=t;c.odo=Number(k)||0;save();car(i);
 }
 
@@ -170,31 +173,45 @@ function car(i){
  show(db[i],i,false);
 }
 
+let shown=null;
 function show(c,i,ro){
+ shown=c;
  const a=alerts(c);
  $('#h').textContent=ro?'تاريخ صيانتك مع Stock':c.name;
  let h=ro?'':`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button> <button onclick='shareCar(${i})'>ابعت اللينك للعميل</button>`;
  h+=`<div class='card'>${ro?`<div><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span></div>`:''}<div>صاحب العربية: ${esc(c.owner)}</div><div>التليفون: <a href='tel:${esc(c.phone)}'>${esc(c.phone)}</a></div><div>العداد الحالي: <b>${curKm(c)}</b> كم</div></div>`;
+ if(ro)h+=`<div class='card'><b>حدّث قراية العداد</b><input type='number' id='ck' inputmode='numeric' placeholder='العداد دلوقتي (كم)'><button onclick='saveOdo()'>حفظ العداد</button></div>`;
  if(a.length){
   h+=`<div class='card red'><div class='warn'>بنود قربت ميعادها</div>`+a.map(x=>`<div class='item'>${esc(x.n)} ${x.t.brand?'('+esc(x.t.brand)+')':''}<div class='warn'>${x.why}</div></div>`).join('')+`</div>`;
  }
- h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(v.note?`<div class='note'><b>ملاحظات:</b> ${esc(v.note)}</div>`:'')+(!ro&&getPriv(c,v)?`<div class='note'><b>ملاحظة خاصة (العميل مش بيشوفها):</b> ${esc(getPriv(c,v))}</div>`:'')+(ro?'':`<button class='g' onclick='editNote(${i},${j})'>ملاحظة للعميل</button> <button class='g' onclick='editPriv(${i},${j})'>ملاحظة خاصة</button> <button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
+ h+=c.visits.map((v,j)=>[v,j]).reverse().map(([v,j])=>`<div class='card'><b>${esc(v.date)}</b> - ${esc(v.km)} كم<div class='small'>القائم بالصيانة: ${esc(v.mechanic)}</div>`+v.items.map(t=>`<div class='item'>${esc(t.name)} ${t.brand?'('+esc(t.brand)+')':''}<div class='small'>${lim(t)}</div></div>`).join('')+(v.note?`<div class='note'><b>ملاحظات:</b> ${esc(v.note)}</div>`:'')+(!ro&&getPriv(c,v)?`<div class='note'><b>ملاحظة خاصة (العميل مش بيشوفها):</b> ${esc(getPriv(c,v))}</div>`:'')+(ro?'':`<button onclick='newVisit(${i},${j})'>تعديل الصيانة</button> <button class='g' onclick='editNote(${i},${j})'>ملاحظة للعميل</button> <button class='g' onclick='editPriv(${i},${j})'>ملاحظة خاصة</button> <button class='g' onclick='editKm(${i},${j})'>تعديل العداد</button> <button class='r' onclick='delVisit(${i},${j})'>مسح الصيانة</button>`)+`</div>`).join('');
  $('#app').innerHTML=h;
+}
+
+function saveOdo(){
+ const k=Math.round(Number($('#ck').value));
+ const min=Math.max(0,...shown.visits.map(v=>Number(v.km)||0));
+ if(!(k>0)){alert('اكتب قراية العداد');return;}
+ if(k<min){alert('القراية أقل من آخر صيانة ('+min+' كم)، اتأكد من الرقم');return;}
+ fs.collection('cars').doc(view.id).update({odo:k,odoAt:Date.now()}).then(()=>alert('العداد اتحفظ')).catch(()=>alert('العداد ما اتحفظش، كلّم المركز'));
 }
 
 function delCar(i){if(confirm('تمسح العربية وكل سجلاتها؟')){const [c]=db.splice(i,1);delete sent[c.id];pending=null;fs.collection('cars').doc(c.id).delete().catch(fail);fs.collection('private').doc(c.id).delete().catch(fail);delete priv[c.id];keep();home();}}
 function delVisit(i,j){if(confirm('تمسح الصيانة دي؟')){db[i].visits.splice(j,1);save();car(i);}}
 
-function row(name){
- return `<div class='card it'><label class='row'><input type='checkbox' class='on'><b class='nm'>${esc(name)}</b></label><input class='br' placeholder='الماركة والتفاصيل مثلا موتول 5W-40'><input class='ek' type='number' placeholder='يتغير بعد كم كيلو (مثلا 10000)'><input class='ey' type='number' step='0.5' placeholder='يتغير بعد كم سنة (مثلا 1)'></div>`;
+function row(name,t){
+ const val=k=>esc(t&&t[k]||'');
+ return `<div class='card it'><label class='row'><input type='checkbox' class='on'${t?' checked':''}><b class='nm'>${esc(name)}</b></label><input class='br' placeholder='الماركة والتفاصيل مثلا موتول 5W-40' value='${val('brand')}'><input class='ek' type='number' placeholder='يتغير بعد كم كيلو (مثلا 10000)' value='${val('everyKm')}'><input class='ey' type='number' step='0.5' placeholder='يتغير بعد كم سنة (مثلا 1)' value='${val('everyYears')}'></div>`;
 }
 
-function newVisit(i){
- const c=db[i],lm=c.visits.length?c.visits[c.visits.length-1].mechanic:'';
+function newVisit(i,j){
+ const c=db[i],old=j===undefined?null:c.visits[j],lm=c.visits.length?c.visits[c.visits.length-1].mechanic:'';
  view={name:'visit',id:c.id};
- $('#h').textContent='صيانة جديدة';
- let h=`<div class='card'><input type='date' id='d' value='${today()}'><input type='number' id='k' placeholder='قراية العداد (كم)' value='${curKm(c)||''}'><input id='m' placeholder='اسم القائم بالصيانة' value='${esc(lm)}'></div><div id='items'>`;
- h+=BASE.map(b=>row(b)).join('')+`</div><div class='card'><input id='cn' placeholder='بند إضافي من عندك'><button class='g' onclick='addExtra()'>إضافة البند</button></div><div class='card'><textarea id='nt' rows='3' placeholder='ملاحظات يشوفها العميل (اختياري)'></textarea><textarea id='pn' rows='3' placeholder='ملاحظات خاصة ليك إنت بس (اختياري)'></textarea></div><button onclick='saveVisit(${i})'>حفظ الصيانة</button> <button class='g' onclick='car(${i})'>إلغاء</button>`;
+ $('#h').textContent=old?'تعديل الصيانة':'صيانة جديدة';
+ let h=`<div class='card'><input type='date' id='d' value='${esc(old?old.date:today())}'><input type='number' id='k' placeholder='قراية العداد (كم)' value='${esc(old?old.km:curKm(c)||'')}'><input id='m' placeholder='اسم القائم بالصيانة' value='${esc(old?old.mechanic:lm)}'></div><div id='items'>`;
+ const items=old?old.items:[];
+ h+=BASE.map(b=>row(b,items.find(t=>t.name===b))).join('')+items.filter(t=>!BASE.includes(t.name)).map(t=>row(t.name,t)).join('');
+ h+=`</div><div class='card'><input id='cn' placeholder='بند إضافي من عندك'><button class='g' onclick='addExtra()'>إضافة البند</button></div><div class='card'><textarea id='nt' rows='3' placeholder='ملاحظات يشوفها العميل (اختياري)'>${esc(old?old.note:'')}</textarea><textarea id='pn' rows='3' placeholder='ملاحظات خاصة ليك إنت بس (اختياري)'>${esc(old?getPriv(c,old):'')}</textarea></div><button onclick='saveVisit(${i}${old?','+j:''})'>${old?'حفظ التعديل':'حفظ الصيانة'}</button> <button class='g' onclick='car(${i})'>إلغاء</button>`;
  $('#app').innerHTML=h;
 }
 
@@ -203,19 +220,24 @@ function addExtra(){
  $('#items').insertAdjacentHTML('beforeend',row(v));$('#cn').value='';
 }
 
-function saveVisit(i){
+function saveVisit(i,j){
  const items=[...document.querySelectorAll('.it')].filter(e=>e.querySelector('.on').checked).map(e=>({name:e.querySelector('.nm').textContent,brand:e.querySelector('.br').value.trim(),everyKm:e.querySelector('.ek').value,everyYears:e.querySelector('.ey').value}));
  if(!items.length||!$('#k').value||!$('#d').value){alert('اكتب التاريخ والكيلومترات واختار بند على الأقل');return;}
+ const old=j===undefined?null:db[i].visits[j];
  const prev=[...db[i].visits].sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.km)-Number(a.km)).flatMap(v=>v.items);
- items.forEach(t=>{
+ if(!old)items.forEach(t=>{
   if(Number(t.everyKm)>0||Number(t.everyYears)>0)return;
   const o=prev.find(p=>p.name===t.name&&(Number(p.everyKm)>0||Number(p.everyYears)>0));
   if(o){t.everyKm=o.everyKm;t.everyYears=o.everyYears;}
  });
- const vid=newId(),pn=$('#pn').value.trim();
- db[i].visits.push({vid:vid,date:$('#d').value,km:$('#k').value,mechanic:$('#m').value.trim(),note:$('#nt').value.trim(),items:items});
+ const vid=old&&old.vid||newId(),pn=$('#pn').value.trim(),oldPn=old?getPriv(db[i],old):'';
+ const visit={vid:vid,date:$('#d').value,km:$('#k').value,mechanic:$('#m').value.trim(),note:$('#nt').value.trim(),items:items};
+ if(old){
+  if(Number(db[i].odo)===Number(old.km)&&Number(old.km)!==Number(visit.km))db[i].odo=0;
+  db[i].visits[j]=visit;
+ }else db[i].visits.push(visit);
  save();
- if(pn)setPriv(db[i].id,vid,pn);
+ if(pn!==oldPn)setPriv(db[i].id,vid,pn);
  backup();
  car(i);
 }
