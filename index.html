@@ -28,6 +28,7 @@ input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;font-size:15px}
 <body>
 <header id='h'>Stock Car Service Center</header>
 <main id='app'></main>
+<script src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js' crossorigin='anonymous'></script>
 <script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js' crossorigin='anonymous'></script>
 <script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js' crossorigin='anonymous'></script>
 <script src='https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js' crossorigin='anonymous'></script>
@@ -178,7 +179,7 @@ function show(c,i,ro){
  shown=c;
  const a=alerts(c);
  $('#h').textContent=ro?'تاريخ صيانتك مع Stock':c.name;
- let h=ro?'':`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button> <button onclick='shareCar(${i})'>ابعت اللينك للعميل</button>`;
+ let h=ro?'':`<button class='g' onclick='home()'>رجوع</button> <button onclick='newVisit(${i})'>صيانة جديدة</button> <button class='g' onclick='editCar(${i})'>تعديل البيانات</button> <button class='r' onclick='delCar(${i})'>مسح العربية</button> <button onclick='qrView(${i})'>QR ولينك العميل</button>`;
  h+=`<div class='card'>${ro?`<div><b>${esc(c.name)}</b> <span class='small'>${esc(c.plate)}</span></div>`:''}<div>صاحب العربية: ${esc(c.owner)}</div><div>التليفون: <a href='tel:${esc(c.phone)}'>${esc(c.phone)}</a></div><div>العداد الحالي: <b>${curKm(c)}</b> كم</div></div>`;
  if(ro)h+=`<div class='card'><b>حدّث قراية العداد</b><input type='number' id='ck' inputmode='numeric' placeholder='العداد دلوقتي (كم)'><button onclick='saveOdo()'>حفظ العداد</button></div>`;
  if(a.length){
@@ -276,10 +277,51 @@ function restore(inp){
 
 function apply(){if(pending){db=pending;pending=null;sent={};db.forEach(c=>sent[c.id]=JSON.stringify(c));keep();}}
 
-function shareCar(i){
- const c=db[i],url=location.origin+location.pathname+'?car='+c.id;
- if(navigator.share)navigator.share({title:c.name,url:url}).catch(()=>{});
- else prompt('انسخ اللينك وابعته للعميل',url);
+const carUrl=c=>location.origin+location.pathname+'?car='+c.id;
+
+function drawQr(c,url){
+ const q=qrcode(0,'H');q.addData(url);q.make();
+ const cv=document.createElement('canvas');cv.width=900;cv.height=1200;
+ const x=cv.getContext('2d');
+ const box=(l,t,w,h,r,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(l+r,t);x.arcTo(l+w,t,l+w,t+h,r);x.arcTo(l+w,t+h,l,t+h,r);x.arcTo(l,t+h,l,t,r);x.arcTo(l,t,l+w,t,r);x.fill();};
+ const text=(s,y,size,col,font,max)=>{do{x.font='bold '+size+'px '+(font||'sans-serif');size--;}while(x.measureText(s).width>(max||820)&&size>10);x.fillStyle=col;x.textAlign='center';x.fillText(s,450,y);};
+ box(0,0,900,1200,0,'#1a56db');
+ text('STOCK',120,100,'#fff');
+ text('Car Service Center',175,38,'#dbeafe');
+ box(40,215,820,945,40,'#fff');
+ text(c.name+(c.plate?'  |  '+c.plate:''),285,40,'#111827');
+ x.save();x.translate(450,630);x.rotate(-Math.PI/6);x.font='bold 210px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#cfe0fc';x.fillText('STOCK',0,0);x.restore();
+ const n=q.getModuleCount(),m=Math.floor(640/n),left=(900-m*n)/2,top=630-m*n/2;
+ const eye=(r,k)=>r<7&&k<7||r<7&&k>=n-7||r>=n-7&&k<7;
+ for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k)&&!eye(r,k))box(left+k*m+m*.05,top+r*m+m*.05,m*.9,m*.9,m*.35,'#0b2a6f');
+ [[0,0],[0,n-7],[n-7,0]].forEach(([r,k])=>{const l=left+k*m,t=top+r*m;box(l,t,7*m,7*m,2*m,'#0b2a6f');box(l+m,t+m,5*m,5*m,1.3*m,'#fff');box(l+2*m,t+2*m,3*m,3*m,m*.8,'#1a56db');});
+ text('امسح الكود وتابع صيانة عربيتك',1025,38,'#111827');
+ box(70,1060,760,65,16,'#eff6ff');
+ x.direction='ltr';text(url,1101,26,'#1a56db','monospace',730);
+ return cv;
+}
+
+let qrFile=null;
+function qrView(i){
+ const c=db[i],url=carUrl(c);
+ if(typeof qrcode==='undefined'){alert('محتاج نت عشان يتعمل الـ QR');return;}
+ view={name:'qr',id:c.id};qrFile=null;
+ $('#h').textContent='QR '+c.name;
+ const cv=drawQr(c,url),data=cv.toDataURL('image/png');
+ cv.toBlob(b=>qrFile=new File([b],'stock-qr.png',{type:'image/png'}),'image/png');
+ $('#app').innerHTML=`<button class='g' onclick='car(${i})'>رجوع</button><img src='${data}' alt='QR' style='width:100%;border-radius:10px'><div class='card'><input id='lk' readonly dir='ltr' value='${esc(url)}'><button onclick='copyLink()'>نسخ اللينك</button> <button onclick='shareQr(${i})'>ابعت للعميل</button> <a href='${data}' download='stock-qr.png'>حفظ الصورة</a></div>`;
+}
+
+function copyLink(){
+ const u=$('#lk').value;
+ navigator.clipboard.writeText(u).then(()=>alert('اللينك اتنسخ')).catch(()=>{$('#lk').select();document.execCommand('copy');});
+}
+
+function shareQr(i){
+ const c=db[i],url=carUrl(c),data={title:c.name,text:url,files:[qrFile]};
+ if(qrFile&&navigator.canShare&&navigator.canShare({files:[qrFile]}))navigator.share(data).catch(()=>{});
+ else if(navigator.share)navigator.share({title:c.name,url:url}).catch(()=>{});
+ else copyLink();
 }
 
 const msg=(t,extra)=>{$('#app').innerHTML=`<div class='card'>${t}</div>`+(extra||'');};
